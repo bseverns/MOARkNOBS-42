@@ -5,7 +5,6 @@
 
 #include "Globals.h"
 #include <Arduino.h>
-#include "V5Status.h"
 #include <algorithm>
 
 #if __has_include(<ArduinoJson.h>)
@@ -17,7 +16,7 @@
 
 #if !defined(UNIT_TEST) && __has_include(<SD.h>)
 #include <SD.h>
-#ifdef MN42_V5_STATUS
+#ifdef MN42_BOARD_V5
 // Proto B has no SPI card: SD.begin() would claim D13/SCK and mux pins 10/11.
 inline constexpr bool kHasSD = false;
 #else
@@ -29,8 +28,12 @@ inline constexpr bool kHasSD = false;
 
 // Default hardware description
 HardwareConfig hwConfig = {
-    .ledPin = 6,        // WS2812 data pin (docs/PinMap.md: LED_PIN)
-    .statusLedPin = 23, // status LED indicator (docs/PinMap.md: STATUS_LED_PIN)
+    .ledPin = 6, // WS2812 data pin (docs/PinMap.md: LED_PIN)
+#ifdef MN42_BOARD_V5
+    .statusLedPin = LED_BUILTIN, // D13 -> R14 -> D3
+#else
+    .statusLedPin = 23,
+#endif
     .rowDriverPin = 22, // MRR: row-mux common drives the selected matrix row
     .slotLedCount = ManifestContract::kSlotCount,   // total WS2812s in slot ring
     .efLedCount = ManifestContract::kEnvelopeCount, // envelope follower LEDs riding the strip
@@ -43,7 +46,7 @@ HardwareConfig hwConfig = {
     .envelopeTaskInterval = 5,                           // ms cadence for envelope tracking
     .muxrPins = {2, 3, 4, 5},   // CD74HC4067 row select lines (docs/PinMap.md: MUXR0..3)
     .muxcPins = {8, 9, 10, 11}, // CD74HC4067 column select lines (docs/PinMap.md: MUXC0..3)
-    .matrixInputPin = 24,       // MRC bodge target: Teensy 4.0 pin 24 / A10
+    .matrixInputPin = 24,       // MRC: D24/A10 (Rev A jumper, G routed)
     .slotPotMuxAnalogPin = kUnavailablePin, // no ADC-routed 42-slot pot mux on this PCB
     .vrefAdcPin = kUnavailablePin,          // no dedicated VREF ADC route on this PCB
     .controlPotsAvailable = true,           // MAIN/FP1/FP2 are MRC mux channels 12..14

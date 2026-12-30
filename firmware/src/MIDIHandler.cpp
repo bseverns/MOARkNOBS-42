@@ -31,10 +31,11 @@
 // callbacks that update display and arpeggiator state.
 
 #ifndef USB_MIDI_STUB
-#ifdef MN42_V5_STATUS
+#ifdef MN42_BOARD_V5
 static V5Status::DinPort dinPort;
 MIDI_CREATE_INSTANCE(V5Status::DinPort, dinPort, MIDI);
 #else
+static auto &dinPort = Serial1;
 MIDI_CREATE_INSTANCE(HardwareSerial, Serial1, MIDI);
 #endif
 #endif
@@ -694,7 +695,9 @@ void MIDIHandler::serviceSerialQueue() {
     if (_pendingDinSysExLength != 0 && serialQueueEmpty()) {
         const uint32_t nowUs = micros();
         if (nowUs - _lastSerialSendUs >= kSerialByteMicros) {
-            Serial1.write(_pendingDinSysEx[_pendingDinSysExIndex++]);
+            if (!dinPort.write(_pendingDinSysEx[_pendingDinSysExIndex]))
+                return;
+            ++_pendingDinSysExIndex;
             _lastSerialSendUs = nowUs;
             if (_pendingDinSysExIndex >= _pendingDinSysExLength) {
                 _pendingDinSysExLength = 0;

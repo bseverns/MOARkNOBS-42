@@ -1,8 +1,6 @@
 #pragma once
 
-// The prototype INI inherits the v5 display flag from teensy40_v5.
-#if defined(ARDUINO_TEENSY41) && defined(MN42_SSD1309)
-#define MN42_V5_STATUS
+#ifdef MN42_BOARD_V5
 #include "TimeUtils.h"
 #include <stdint.h>
 
@@ -34,9 +32,11 @@ struct DinPort {
             rx.trigger();
         return value;
     }
-    void write(uint8_t value) {
-        if (Serial1.write(value))
-            tx.trigger();
+    bool write(uint8_t value) {
+        if (!Serial1.write(value))
+            return false;
+        tx.trigger();
+        return true;
     }
 };
 } // namespace V5Status

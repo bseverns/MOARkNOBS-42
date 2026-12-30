@@ -1,4 +1,5 @@
 #include "Runtime.h"
+#include "V5Status.h"
 
 #include <Arduino.h>
 #include <algorithm>
@@ -87,9 +88,7 @@ static_assert(SlotTransportPolicy::kCapacityBytes == MIDIHandler::kMaxOutgoingSy
               "Transport capacity must admit one maximum bounded SysEx frame");
 SlotTransportPolicy modulationTransport;
 
-void resetModulationTransport() {
-    modulationTransport.reset(now());
-}
+void resetModulationTransport() { modulationTransport.reset(now()); }
 
 void queueMidiServiceRequest() {
     // ISR-safe flagging: keep the interrupt short and let `processMIDI()` grab the work later.
@@ -123,7 +122,9 @@ unsigned long statusLedBeatPulseDeadline = 0;
 uint32_t statusLedLastClockTickCount = 0;
 
 constexpr unsigned long kStatusLedBootHoldMs = 3000UL;
+#ifndef MN42_BOARD_V5
 constexpr unsigned long kStatusLedHeartbeatHalfPeriodMs = 1000UL;
+#endif
 constexpr unsigned long kStatusLedClockPulseMs = 120UL;
 } // namespace
 
@@ -358,7 +359,11 @@ void serviceStatusLEDPulse() {
     }
 
     const bool beatPulseActive = deadlineStillActive(statusLedBeatPulseDeadline, current);
+#ifdef MN42_BOARD_V5
+    const bool heartbeatActive = V5Status::run(current);
+#else
     const bool heartbeatActive = ((current / kStatusLedHeartbeatHalfPeriodMs) % 2UL) == 0UL;
+#endif
 
     if (!diagnosticPulseActive) {
         statusLedPulseDeadline = 0;
@@ -367,6 +372,7 @@ void serviceStatusLEDPulse() {
         statusLedBeatPulseDeadline = 0;
     }
 
+    // Boot and diagnostics force ON; clock beats replace the idle heartbeat.
     const bool ledOn = bootHoldActive || diagnosticPulseActive || beatPulseActive ||
                        (!clockActive && heartbeatActive);
     ledManager.setStatusLED(ledOn);
@@ -459,9 +465,9 @@ void initializeRuntime(bool baselinesLoaded) {
 
             // A modulated slot is emitted only by the control-rate resolver.
             // The pot manager still owns the physical baseline cache.
-            const bool hasFixedLfo = std::any_of(
-                slot.lfo.lfo.begin(), slot.lfo.lfo.end(),
-                [](const SlotLfoLane &lane) { return lane.enabled(); });
+            const bool hasFixedLfo =
+                std::any_of(slot.lfo.lfo.begin(), slot.lfo.lfo.end(),
+                            [](const SlotLfoLane &lane) { return lane.enabled(); });
             if (slot.getEnvelopeFollowerIndex() >= 0 || hasFixedLfo ||
                 lfoManager.slotIsRouted(potIdx)) {
                 return;
@@ -718,8 +724,7 @@ void processEnvelopes() {
     std::array<bool, NUM_ENVELOPES> followerReady{};
     for (size_t idx = 0; idx < envelopeFollowers.size(); ++idx) {
         rawFollowerLevels[idx] = envelopeFollowerLevels[idx];
-        followerLevels[idx] =
-            static_cast<uint8_t>(constrain(rawFollowerLevels[idx], 0, 127));
+        followerLevels[idx] = static_cast<uint8_t>(constrain(rawFollowerLevels[idx], 0, 127));
         followerReady[idx] = envelopeFollowerReady[idx];
         if (followerReady[idx]) {
             ledAnimator.setEnvelopeTarget(static_cast<uint8_t>(idx),
@@ -763,10 +768,9 @@ void processEnvelopes() {
             // voice then performs its filtering and shaping exactly once.
             EfVoice &voice = efVoices[potIndex];
             voice.assignFollower(envelopeIndex);
-            const float envelopeIntervalMs =
-                hwConfig.envelopeTaskInterval > 0
-                    ? static_cast<float>(hwConfig.envelopeTaskInterval)
-                    : 1.0f;
+            const float envelopeIntervalMs = hwConfig.envelopeTaskInterval > 0
+                                                 ? static_cast<float>(hwConfig.envelopeTaskInterval)
+                                                 : 1.0f;
             voice.setControlRateHz(1000.0f / envelopeIntervalMs);
             voice.syncSettings(slot.efSettings);
             voice.render(reactiveSource);
@@ -782,10 +786,9 @@ void processEnvelopes() {
                 benchEfLatencyHeader();
                 headerPrinted = true;
             }
-            benchEfLatencyLog(static_cast<uint8_t>(envelopeIndex),
-                              static_cast<uint8_t>(potIndex), reactiveSource,
-                              frame.efValue, envelopeFollowerSampledAtUs[envelopeIndex],
-                              "resolver_cache");
+            benchEfLatencyLog(static_cast<uint8_t>(envelopeIndex), static_cast<uint8_t>(potIndex),
+                              reactiveSource, frame.efValue,
+                              envelopeFollowerSampledAtUs[envelopeIndex], "resolver_cache");
 #endif
         }
     }
@@ -812,17 +815,14 @@ void processSlotModulation() {
     for (uint8_t slotIndex = 0; slotIndex < NUM_SLOTS; ++slotIndex) {
         SlotModulationFrame &frame = slotModulationFrames[slotIndex];
         const bool hasLfo = std::any_of(frame.lfoActive.begin(), frame.lfoActive.end(),
-                                       [](bool active) { return active; });
+                                        [](bool active) { return active; });
         const MIDISlot &slot = configManager.getSlot(slotIndex);
-        const bool hasFixedLfo = std::any_of(
-            slot.lfo.lfo.begin(), slot.lfo.lfo.end(),
-            [](const SlotLfoLane &lane) { return lane.enabled(); });
-        int rawBaseline = slotIndex < NUM_POTS
-                              ? potentiometerManager.getLastValue(slotIndex)
-                              : -1;
-        const uint8_t baseline = rawBaseline >= 0
-                                     ? Utility::mapToMidiValue(rawBaseline)
-                                     : static_cast<uint8_t>(slot.data1 & 0x7F);
+        const bool hasFixedLfo =
+            std::any_of(slot.lfo.lfo.begin(), slot.lfo.lfo.end(),
+                        [](const SlotLfoLane &lane) { return lane.enabled(); });
+        int rawBaseline = slotIndex < NUM_POTS ? potentiometerManager.getLastValue(slotIndex) : -1;
+        const uint8_t baseline = rawBaseline >= 0 ? Utility::mapToMidiValue(rawBaseline)
+                                                  : static_cast<uint8_t>(slot.data1 & 0x7F);
         if (!frame.efActive && !hasLfo && !hasFixedLfo) {
             // Forget the previous composed value once ownership returns to the
             // direct pot path. Re-adding a route must force a fresh emit even
@@ -847,10 +847,10 @@ void processSlotModulation() {
         input.baseline = baseline;
         input.efActive = frame.efActive;
         input.efValue = frame.efValue;
-        input.efMode = slot.efSettings.destinationMode <=
-                               static_cast<uint8_t>(EfDestinationMode::Centered)
-                           ? static_cast<EfDestinationMode>(slot.efSettings.destinationMode)
-                           : EfDestinationMode::AddClamp;
+        input.efMode =
+            slot.efSettings.destinationMode <= static_cast<uint8_t>(EfDestinationMode::Centered)
+                ? static_cast<EfDestinationMode>(slot.efSettings.destinationMode)
+                : EfDestinationMode::AddClamp;
         for (uint8_t lfoIndex = 0; lfoIndex < input.lfoActive.size(); ++lfoIndex) {
             const SlotLfoLane lane = sanitizeSlotLfoLane(slot.lfo.lfo[lfoIndex]);
             if (lane.enabled()) {
@@ -865,8 +865,7 @@ void processSlotModulation() {
                 input.lfoActive[lfoIndex] = true;
                 input.lfoNormalized[lfoIndex] =
                     static_cast<float>(frame.lfoValue[lfoIndex]) / 127.0f;
-                input.lfoSigned[lfoIndex] =
-                    signedSlotLfoFromMidiValue(frame.lfoValue[lfoIndex]);
+                input.lfoSigned[lfoIndex] = signedSlotLfoFromMidiValue(frame.lfoValue[lfoIndex]);
                 input.lfoLane[lfoIndex].setEnabled(true);
                 input.lfoLane[lfoIndex].setMode(ModCombineMode::Replace);
                 input.lfoLane[lfoIndex].amount = 100;
@@ -896,19 +895,20 @@ void processSlotModulation() {
 
     while (modulationTransport.availableBytes() > 0) {
         int admittedIndex = modulationTransport.nextCandidate(candidates, true);
-        if (admittedIndex < 0) admittedIndex = modulationTransport.nextCandidate(candidates, false);
-        if (admittedIndex < 0) break;
+        if (admittedIndex < 0)
+            admittedIndex = modulationTransport.nextCandidate(candidates, false);
+        if (admittedIndex < 0)
+            break;
 
-        SlotTransportPolicy::Candidate &candidate =
-            candidates[static_cast<size_t>(admittedIndex)];
+        SlotTransportPolicy::Candidate &candidate = candidates[static_cast<size_t>(admittedIndex)];
         // Stop rather than skipping an expensive head candidate. Tokens then accumulate and the
         // rotating cursor prevents NRPN/RPN or SysEx destinations from starving behind cheap CCs.
-        if (!modulationTransport.canAdmit(candidate.cost)) break;
+        if (!modulationTransport.canAdmit(candidate.cost))
+            break;
 
         candidate.pending = false;
         modulationTransport.recordAttempt(static_cast<size_t>(admittedIndex));
-        SlotModulationFrame &frame =
-            slotModulationFrames[static_cast<size_t>(admittedIndex)];
+        SlotModulationFrame &frame = slotModulationFrames[static_cast<size_t>(admittedIndex)];
         if (emitSlotModulationValue(static_cast<uint8_t>(admittedIndex), candidate.value)) {
             modulationTransport.recordSuccess(candidate.cost);
             frame.lastEmittedValue = candidate.value;
@@ -918,8 +918,7 @@ void processSlotModulation() {
 }
 
 bool getSlotModulationResult(uint8_t slotIndex, SlotModulationResult &result) {
-    if (slotIndex >= slotModulationFrames.size() ||
-        !slotModulationFrames[slotIndex].resultValid) {
+    if (slotIndex >= slotModulationFrames.size() || !slotModulationFrames[slotIndex].resultValid) {
         return false;
     }
     result = slotModulationFrames[slotIndex].result;
@@ -931,9 +930,8 @@ void processInternalClock() {
     if (g_tappedBPM <= 0.0f || externalClockDominant())
         return;
 
-    const unsigned long tickInterval =
-        std::max<unsigned long>(1, static_cast<unsigned long>(lroundf(60000.0f /
-                                                                         (g_tappedBPM * 24.0f))));
+    const unsigned long tickInterval = std::max<unsigned long>(
+        1, static_cast<unsigned long>(lroundf(60000.0f / (g_tappedBPM * 24.0f))));
     const unsigned long current = ::now();
     if (internalClockNextTick == 0) {
         internalClockNextTick = current;
@@ -1037,9 +1035,9 @@ void testOnly_emitClockedSlots(uint32_t quarterEvents) { emitClockedNoteSlots(qu
 uint16_t testOnly_modulationTransportBytes() { return modulationTransport.availableBytes(); }
 
 size_t testOnly_pendingNoteOffCount() {
-    return static_cast<size_t>(std::count_if(
-        pendingNoteOffs.begin(), pendingNoteOffs.end(),
-        [](const PendingNoteOff &entry) { return entry.active; }));
+    return static_cast<size_t>(
+        std::count_if(pendingNoteOffs.begin(), pendingNoteOffs.end(),
+                      [](const PendingNoteOff &entry) { return entry.active; }));
 }
 
 void testOnly_setSlotLfoFrame(uint8_t slotIndex, uint8_t lfoIndex, uint8_t value) {

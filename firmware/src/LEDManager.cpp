@@ -38,7 +38,7 @@ void LEDManager::begin() {
     // OctoWS2811 fans data across eight parallel lanes. Only lane 4 is wired
     // in this rig, but we keep the other slots zeroed so the DMA bus stays
     // quiet.
-#ifdef MN42_V5_STATUS
+#ifdef MN42_BOARD_V5
     static_assert(kOctoPinLane == 4, "v5 DMA adapter maps lane 4 to D6 only");
 #endif
     FastLED.addLeds<OCTOWS2811>(octoLanes.data(), laneLength).setCorrection(TypicalLEDStrip);
@@ -49,8 +49,8 @@ void LEDManager::begin() {
     }
     applyBrightness();
     presentFrame();
-#ifdef MN42_V5_STATUS
-    pinMode(LED_BUILTIN, OUTPUT); // D13 -> R14 -> D3
+#ifdef MN42_BOARD_V5
+    pinMode(cfg.statusLedPin, OUTPUT); // D13 -> R14 -> D3
 #endif
 }
 
@@ -262,9 +262,6 @@ changes; it shows the new frame and resets all flags so the next round can
 track fresh edits.
 */
 void LEDManager::update() {
-#ifdef MN42_V5_STATUS
-    digitalWrite(LED_BUILTIN, V5Status::run(now()));
-#endif
     if (controlActive) {
         unsigned long elapsed = now() - controlStart;
         if (elapsed < 750) {
@@ -355,7 +352,7 @@ void LEDManager::syncToOctoBuffer() {
     const size_t copyCount = std::min(static_cast<size_t>(laneLength), leds.size());
     CRGB *laneBase = octoLanes.data() + static_cast<size_t>(kOctoPinLane) * laneLength;
     std::copy_n(leds.begin(), copyCount, laneBase);
-#ifdef MN42_V5_STATUS
+#ifdef MN42_BOARD_V5
     // Overlay only the outgoing frame; normal control/pot colours survive the pulse.
     const uint32_t ms = now();
     if (CONTROL_LED_INDEX() < copyCount && V5Status::rx.active(ms))

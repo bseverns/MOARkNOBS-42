@@ -4,7 +4,7 @@
 #include <cassert>
 #include <cstdint>
 #define ARDUINO_TEENSY41 1
-#define MN42_SSD1309 1
+#define MN42_BOARD_V5 1
 static uint32_t clockMs;
 unsigned long now() { return clockMs; }
 struct {
@@ -24,14 +24,14 @@ int main() {
     assert(V5Status::run(0) && V5Status::run(99) && !V5Status::run(100));
     assert(!V5Status::run(999) && V5Status::run(1000));
     assert(port.read() == -1);
-    port.write(0xff);
+    assert(!port.write(0xff));
     assert(!V5Status::rx.active(0) && !V5Status::tx.active(0));
     clockMs = UINT32_MAX - 49;
     Serial1.incoming = 0xf8;
     assert(port.available() && port.read() == 0xf8);
     assert(V5Status::rx.active(clockMs) && !V5Status::tx.active(clockMs));
     clockMs = 0;
-    port.write(0x90);
+    assert(port.write(0xf0)); // queued SysEx uses this same acceptance boundary
     assert(V5Status::rx.active(49) && V5Status::tx.active(49));
     assert(!V5Status::rx.active(50) && V5Status::tx.active(50));
     clockMs = 90;
