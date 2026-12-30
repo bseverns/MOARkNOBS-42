@@ -565,6 +565,20 @@ bool Adafruit_SSD1306::begin(uint8_t vcs, uint8_t addr, bool reset,
   TRANSACTION_START
 
   // Init sequence
+#ifdef MN42_SSD1309
+  // LCDWiki MC242GW: module supplies OLED voltage; no SSD1306 charge pump.
+  static const uint8_t PROGMEM init[] = {
+      0xFD, 0x12, SSD1306_DISPLAYOFF, // unlock commands before setup
+      SSD1306_SETDISPLAYCLOCKDIV, 0xA0, SSD1306_SETMULTIPLEX, 63,
+      SSD1306_SETDISPLAYOFFSET, 0, SSD1306_SETSTARTLINE,
+      SSD1306_MEMORYMODE, 0, // horizontal, matching display()'s buffer order
+      SSD1306_SEGREMAP | 1, SSD1306_COMSCANDEC, SSD1306_SETCOMPINS, 0x12,
+      SSD1306_SETCONTRAST, 0x6F, SSD1306_SETPRECHARGE, 0xD3,
+      SSD1306_SETVCOMDETECT, 0x20, SSD1306_DEACTIVATE_SCROLL,
+      SSD1306_DISPLAYALLON_RESUME, SSD1306_NORMALDISPLAY, SSD1306_DISPLAYON};
+  contrast = 0x6F;
+  ssd1306_commandList(init, sizeof(init));
+#else
   static const uint8_t PROGMEM init1[] = {SSD1306_DISPLAYOFF,         // 0xAE
                                           SSD1306_SETDISPLAYCLOCKDIV, // 0xD5
                                           0x80, // the suggested ratio 0x80
@@ -617,6 +631,7 @@ bool Adafruit_SSD1306::begin(uint8_t vcs, uint8_t addr, bool reset,
       SSD1306_DEACTIVATE_SCROLL,
       SSD1306_DISPLAYON}; // Main screen turn on
   ssd1306_commandList(init5, sizeof(init5));
+#endif
 
   TRANSACTION_END
 
@@ -997,7 +1012,11 @@ void Adafruit_SSD1306::display(void) {
   static const uint8_t PROGMEM dlist1[] = {
       SSD1306_PAGEADDR,
       0,                      // Page start address
+#ifdef MN42_SSD1309
+      7,                      // MC242GW: eight pages of eight rows
+#else
       0xFF,                   // Page end (not really, but works here)
+#endif
       SSD1306_COLUMNADDR, 0}; // Column start address
   ssd1306_commandList(dlist1, sizeof(dlist1));
   ssd1306_command1(WIDTH - 1); // Column end address

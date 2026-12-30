@@ -32,7 +32,13 @@ class COctoWS2811Controller : public CPixelLEDController<RGB_ORDER, 8, 0xFF> {
       int config = WS2811_RGB;
       config |= CHIP;
 
+#if defined(ARDUINO_TEENSY41) && defined(MN42_SSD1309)
+      // MN42v5: only D6 is wired. Black frames on the other pins still drive the mux and ADC inputs.
+      static constexpr uint8_t pin[] = {6};
+      pocto = new OctoWS2811(nLeds, framebuffer, drawbuffer, config, pin, 1);
+#else
       pocto = new OctoWS2811(nLeds, framebuffer, drawbuffer, config);
+#endif
 
       pocto->begin();
     }
@@ -63,7 +69,11 @@ public:
         uint8_t r = pixels.loadAndScale0(lane);
         uint8_t g = pixels.loadAndScale1(lane);
         uint8_t b = pixels.loadAndScale2(lane);
+#if defined(ARDUINO_TEENSY41) && defined(MN42_SSD1309)
+        if (lane == 4) pocto->setPixel(index - 4 * size, r, g, b);
+#else
         pocto->setPixel(index, r, g, b);
+#endif
         index += size;
       }
       index -= sizeTimes8;

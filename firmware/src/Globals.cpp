@@ -5,6 +5,7 @@
 
 #include "Globals.h"
 #include <Arduino.h>
+#include "V5Status.h"
 #include <algorithm>
 
 #if __has_include(<ArduinoJson.h>)
@@ -16,31 +17,36 @@
 
 #if !defined(UNIT_TEST) && __has_include(<SD.h>)
 #include <SD.h>
+#ifdef MN42_V5_STATUS
+// Proto B has no SPI card: SD.begin() would claim D13/SCK and mux pins 10/11.
+inline constexpr bool kHasSD = false;
+#else
 inline constexpr bool kHasSD = true;
+#endif
 #else
 inline constexpr bool kHasSD = false;
 #endif
 
 // Default hardware description
 HardwareConfig hwConfig = {
-    .ledPin = 6,                // WS2812 data pin (docs/PinMap.md: LED_PIN)
-    .statusLedPin = 23,         // status LED indicator (docs/PinMap.md: STATUS_LED_PIN)
-    .rowDriverPin = 22,         // MRR: row-mux common drives the selected matrix row
-    .slotLedCount = ManifestContract::kSlotCount, // total WS2812s in slot ring
+    .ledPin = 6,        // WS2812 data pin (docs/PinMap.md: LED_PIN)
+    .statusLedPin = 23, // status LED indicator (docs/PinMap.md: STATUS_LED_PIN)
+    .rowDriverPin = 22, // MRR: row-mux common drives the selected matrix row
+    .slotLedCount = ManifestContract::kSlotCount,   // total WS2812s in slot ring
     .efLedCount = ManifestContract::kEnvelopeCount, // envelope follower LEDs riding the strip
     .potLedCount = ManifestContract::kDefaultLedCount - ManifestContract::kSlotCount -
                    ManifestContract::kEnvelopeCount - 1, // pot position LEDs
-    .numButtons = NUM_BUTTONS,  // direct-control buttons on deck
-    .midiTaskInterval = 1,      // ms between MIDI service loops
-    .serialTaskInterval = 10,   // ms between serial pokes
-    .ledTaskInterval = 50,      // ms between LED refresh bursts
-    .envelopeTaskInterval = 5,  // ms cadence for envelope tracking
+    .numButtons = NUM_BUTTONS,                           // direct-control buttons on deck
+    .midiTaskInterval = 1,                               // ms between MIDI service loops
+    .serialTaskInterval = 10,                            // ms between serial pokes
+    .ledTaskInterval = 50,                               // ms between LED refresh bursts
+    .envelopeTaskInterval = 5,                           // ms cadence for envelope tracking
     .muxrPins = {2, 3, 4, 5},   // CD74HC4067 row select lines (docs/PinMap.md: MUXR0..3)
     .muxcPins = {8, 9, 10, 11}, // CD74HC4067 column select lines (docs/PinMap.md: MUXC0..3)
     .matrixInputPin = 24,       // MRC bodge target: Teensy 4.0 pin 24 / A10
     .slotPotMuxAnalogPin = kUnavailablePin, // no ADC-routed 42-slot pot mux on this PCB
-    .vrefAdcPin = kUnavailablePin, // no dedicated VREF ADC route on this PCB
-    .controlPotsAvailable = true, // MAIN/FP1/FP2 are MRC mux channels 12..14
+    .vrefAdcPin = kUnavailablePin,          // no dedicated VREF ADC route on this PCB
+    .controlPotsAvailable = true,           // MAIN/FP1/FP2 are MRC mux channels 12..14
 };
 
 // Global runtime variables

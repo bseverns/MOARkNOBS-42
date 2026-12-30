@@ -7,6 +7,7 @@
 
 #include "DisplayManager.h"
 #include "Globals.h"
+#include "V5Status.h"
 #include "TimeUtils.h"
 #include "Log.h"
 #include "interop/SeedBoxLink.h"
@@ -30,7 +31,12 @@
 // callbacks that update display and arpeggiator state.
 
 #ifndef USB_MIDI_STUB
+#ifdef MN42_V5_STATUS
+static V5Status::DinPort dinPort;
+MIDI_CREATE_INSTANCE(V5Status::DinPort, dinPort, MIDI);
+#else
 MIDI_CREATE_INSTANCE(HardwareSerial, Serial1, MIDI);
+#endif
 #endif
 
 MIDIHandler::MIDIHandler() {}
@@ -149,19 +155,22 @@ void MIDIHandler::sendSysEx(const uint8_t *data, uint16_t length) {
     // bytes at the MIDI wire interval instead of blocking on sendSysEx().
     if (!data || length < 2 || length > kMaxOutgoingSysExBytes || data[0] != 0xF0 ||
         data[length - 1] != 0xF7) {
-        if (_diagnostics) ++_diagnostics->midiDropCount;
+        if (_diagnostics)
+            ++_diagnostics->midiDropCount;
         return;
     }
- #ifdef USB_MIDI_STUB
+#ifdef USB_MIDI_STUB
     // The Unity MIDI double records packet calls rather than a byte-time DIN
     // wire; keep this direct path so protocol tests observe the full frame.
     _txCount++;
     MIDI.sendSysEx(length, data, true);
-    if (g_usbMidiOutEnabled) usbMIDI.sendSysEx(length, data, true);
+    if (g_usbMidiOutEnabled)
+        usbMIDI.sendSysEx(length, data, true);
     return;
- #else
+#else
     if (_pendingDinSysExLength != 0) {
-        if (_diagnostics) ++_diagnostics->midiDropCount;
+        if (_diagnostics)
+            ++_diagnostics->midiDropCount;
         return;
     }
     std::memcpy(_pendingDinSysEx.data(), data, length);
@@ -175,7 +184,7 @@ void MIDIHandler::sendSysEx(const uint8_t *data, uint16_t length) {
         usbMIDI.sendSysEx(length, data, true);
     }
 #endif
- #endif
+#endif
 }
 
 // Utility to filter USB MIDI packets we actually care about. Tagged
