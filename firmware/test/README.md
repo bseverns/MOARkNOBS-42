@@ -1,11 +1,11 @@
 # MOARkNOBZ Firmware: Hardware Testing Suite
 
-This project doubles as a proving ground and a punching bag. Two flavors of tests keep the firmware honest:
+From the repository root:
 
-* `src/*_t.cpp` – manual hardware gauntlets you flash and prod like a lab rat.
-* `test/test_*.cpp` – the only Unity smoke tests, run under `pio test` when you want receipts without solder burns.
+* `python3 tools/check_firmware_components.py` runs fast host checks for SSD1306/1309 commands, OLED startup and failures, matrix and control mux scans, debounce, ADC values, envelope pin mapping, gestures and status LEDs.
+* `python3 tools/doctor.py --firmware` runs the same checks as PR and release CI (Python 3.11+, C++17 and PlatformIO). It adds the native suites, builds the baseline and both v5 targets, and compiles and links Teensy Unity without uploading or running it.
 
-Only the `test/test_*.cpp` crowd plays nice with Unity. Anything in `src/*_t.cpp` won't budge until you upload it to real silicon.
+Host tests simulate GPIO, clocks and peripherals. Verify actual settling, ADC accuracy and display output on a board. `src/*_t.cpp` exercises are manual.
 
 You're in `firmware/test/`; bounce back to [../README.md](../README.md) for the grand tour of the firmware proper.
 

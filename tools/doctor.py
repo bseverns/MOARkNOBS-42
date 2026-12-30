@@ -232,47 +232,16 @@ def main() -> None:
     if selected_bridge:
         guard_commands.append(("Bridge tests", ["npm", "--prefix", "bridge", "test"]))
     if selected_firmware:
-        guard_commands.extend(
-            [
-                ("firmware main build", ["pio", "run", "-d", "firmware", "-e", "teensy40_main"]),
-                (
-                    "firmware Unity compile/link gate",
-                    [
-                        "pio",
-                        "test",
-                        "-d",
-                        "firmware",
-                        "-e",
-                        "teensy40_unity",
-                        "--without-uploading",
-                        "--without-testing",
-                        "-vvv",
-                    ],
-                ),
-                (
-                    "native button interpreter compile",
-                    [
-                        "c++",
-                        "-std=c++17",
-                        "-Wall",
-                        "-Wextra",
-                        "-Werror",
-                        "-I",
-                        "firmware/include",
-                        "firmware/src/ButtonGestureInterpreter.cpp",
-                        "tools/button_gesture_interpreter_test.cpp",
-                        "-o",
-                        "/tmp/mn42-button-interpreter",
-                    ],
-                ),
-                ("native button interpreter tests", ["/tmp/mn42-button-interpreter"]),
-                ("native biquad tests", ["pio", "test", "-d", "firmware", "-e", "native_biquad", "-vvv"]),
-                ("native transport tests", ["pio", "test", "-d", "firmware", "-e", "native_transport", "-vvv"]),
-                ("native modulation tests", ["pio", "test", "-d", "firmware", "-e", "native_modulation", "-vvv"]),
-                ("native persistence tests", ["pio", "test", "-d", "firmware", "-e", "native_persistence", "-vvv"]),
-                ("native MIDI input tests", ["pio", "test", "-d", "firmware", "-e", "native_midi_input", "-vvv"]),
-            ]
-        )
+        guard_commands.extend([
+            ("firmware component tests", [sys.executable, "tools/check_firmware_components.py"]),
+            ("native firmware tests", ["pio", "test", "-d", "firmware", "-e", "native_biquad",
+                                       "-e", "native_transport", "-e", "native_modulation",
+                                       "-e", "native_persistence", "-e", "native_midi_input"]),
+            ("firmware builds", ["pio", "run", "-d", "firmware", "-e", "teensy40_main",
+                                 "-e", "teensy40_v5", "-e", "teensy41_v5"]),
+            ("firmware Unity compile/link only", ["pio", "test", "-d", "firmware", "-e", "teensy40_unity",
+                                                 "--without-uploading", "--without-testing"]),
+        ])
 
     guard_failures: list[str] = []
     for label, cmd in guard_commands:
